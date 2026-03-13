@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -42,39 +42,22 @@ function OperoLogo() {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { requestOtp, verifyOtp } = useAuth();
+  const { login } = useAuth();
 
-  const [step, setStep] = useState<"phone" | "otp">("phone");
-  const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleRequestOtp() {
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
     setIsSubmitting(true);
     setError("");
     try {
-      await requestOtp(phone);
-      setStep("otp");
+      await login(email, password);
+      router.push("/chat");
     } catch {
-      setError("שגיאה בשליחת הקוד. נסה שנית.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  async function handleVerifyOtp() {
-    setIsSubmitting(true);
-    setError("");
-    try {
-      const success = await verifyOtp(phone, otp);
-      if (success) {
-        router.push("/chat");
-      } else {
-        setError("קוד שגוי. נסה שנית.");
-      }
-    } catch {
-      setError("שגיאה באימות. נסה שנית.");
+      setError("Invalid email or password. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -88,70 +71,65 @@ export default function LoginPage() {
           <div className="text-center">
             <CardTitle className="text-2xl font-bold">Opero AI</CardTitle>
             <CardDescription className="mt-1">
-              {step === "phone"
-                ? "הזן את מספר הטלפון שלך להתחברות"
-                : "הזן את הקוד שנשלח אליך"}
+              Sign in to your account
             </CardDescription>
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4 px-8 pb-8">
-          {step === "phone" ? (
-            <>
+        <CardContent className="px-8 pb-8">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <label
+                htmlFor="email"
+                className="text-sm font-medium text-card-foreground"
+              >
+                Email
+              </label>
               <Input
-                type="tel"
-                placeholder="05X-XXX-XXXX"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="h-12 rounded-xl text-center text-lg"
+                id="email"
+                type="email"
+                placeholder="you@example.com"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-12 rounded-xl"
                 dir="ltr"
+                required
               />
-              <Button
-                onClick={handleRequestOtp}
-                disabled={!phone || isSubmitting}
-                className="h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-hover"
-              >
-                {isSubmitting ? "שולח..." : "שלח קוד"}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Input
-                type="text"
-                inputMode="numeric"
-                maxLength={4}
-                placeholder="____"
-                value={otp}
-                onChange={(e) =>
-                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))
-                }
-                className="h-12 rounded-xl text-center font-inter text-2xl tracking-[0.5em]"
-                dir="ltr"
-              />
-              <Button
-                onClick={handleVerifyOtp}
-                disabled={otp.length !== 4 || isSubmitting}
-                className="h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-hover"
-              >
-                {isSubmitting ? "מאמת..." : "אימות"}
-              </Button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("phone");
-                  setOtp("");
-                  setError("");
-                }}
-                className="w-full text-center text-sm text-muted-foreground hover:text-foreground"
-              >
-                שינוי מספר טלפון
-              </button>
-            </>
-          )}
+            </div>
 
-          {error && (
-            <p className="text-center text-sm text-destructive">{error}</p>
-          )}
+            <div className="space-y-2">
+              <label
+                htmlFor="password"
+                className="text-sm font-medium text-card-foreground"
+              >
+                Password
+              </label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="Enter your password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-12 rounded-xl"
+                dir="ltr"
+                required
+              />
+            </div>
+
+            <Button
+              type="submit"
+              disabled={!email || !password || isSubmitting}
+              className="h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-hover"
+            >
+              {isSubmitting ? "Signing in..." : "Sign in"}
+            </Button>
+
+            {error && (
+              <p className="text-center text-sm text-destructive">{error}</p>
+            )}
+          </form>
         </CardContent>
       </Card>
     </div>

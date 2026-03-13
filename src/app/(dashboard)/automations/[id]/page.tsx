@@ -1,9 +1,10 @@
 "use client";
 
-import { use } from "react";
+import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { formatDistanceToNow, format } from "date-fns";
 import { he } from "date-fns/locale";
+import { toast } from "sonner";
 import {
   ArrowRight,
   Pencil,
@@ -23,10 +24,9 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { ExecutionHistory } from "@/components/automations/execution-history";
-import {
-  mockAutomations,
-  mockExecutionHistory,
-} from "@/lib/api/mock/automations";
+import { CardSkeleton } from "@/components/shared/loading-skeleton";
+import { automationsApi } from "@/lib/api/services";
+import type { Automation, ExecutionRecord } from "@/lib/types";
 
 const statusConfig = {
   active: { color: "bg-success", label: "פעיל", icon: Zap },
@@ -40,9 +40,36 @@ export default function AutomationDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const automation = mockAutomations.find((a) => a.id === id);
+  const [automation, setAutomation] = useState<Automation | null>(null);
+  const [executions, setExecutions] = useState<ExecutionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
-  if (!automation) {
+  useEffect(() => {
+    async function load() {
+      try {
+        const data = await automationsApi.get(id);
+        setAutomation(data.automation);
+        setExecutions(data.executions);
+      } catch {
+        setNotFound(true);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-6">
+        <CardSkeleton />
+        <CardSkeleton />
+      </div>
+    );
+  }
+
+  if (notFound || !automation) {
     return (
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-center gap-4 py-24 text-center">
         <AlertCircle className="size-12 text-muted-foreground opacity-40" />
@@ -60,7 +87,6 @@ export default function AutomationDetailPage({
 
   const status = statusConfig[automation.status];
   const StatusIcon = status.icon;
-  const executions = mockExecutionHistory[automation.id] ?? [];
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
@@ -115,44 +141,52 @@ export default function AutomationDetailPage({
             </DetailRow>
             <DetailRow label="תדירות">{automation.frequency}</DetailRow>
             <DetailRow label="הרצה אחרונה">
-              <div className="flex items-center gap-1.5">
-                <Clock className="size-3 text-muted-foreground" />
-                <span>
-                  {format(
-                    new Date(automation.lastRun),
-                    "dd/MM/yyyy HH:mm",
-                    { locale: he },
-                  )}
-                </span>
-                <span className="text-muted-foreground">
-                  (
-                  {formatDistanceToNow(new Date(automation.lastRun), {
-                    addSuffix: true,
-                    locale: he,
-                  })}
-                  )
-                </span>
-              </div>
+              {automation.lastRun ? (
+                <div className="flex items-center gap-1.5">
+                  <Clock className="size-3 text-muted-foreground" />
+                  <span>
+                    {format(
+                      new Date(automation.lastRun),
+                      "dd/MM/yyyy HH:mm",
+                      { locale: he },
+                    )}
+                  </span>
+                  <span className="text-muted-foreground">
+                    (
+                    {formatDistanceToNow(new Date(automation.lastRun), {
+                      addSuffix: true,
+                      locale: he,
+                    })}
+                    )
+                  </span>
+                </div>
+              ) : (
+                <span className="text-muted-foreground">טרם הופעל</span>
+              )}
             </DetailRow>
             <DetailRow label="הרצה הבאה">
-              <div className="flex items-center gap-1.5">
-                <Clock className="size-3 text-muted-foreground" />
-                <span>
-                  {format(
-                    new Date(automation.nextRun),
-                    "dd/MM/yyyy HH:mm",
-                    { locale: he },
-                  )}
-                </span>
-                <span className="text-muted-foreground">
-                  (
-                  {formatDistanceToNow(new Date(automation.nextRun), {
-                    addSuffix: true,
-                    locale: he,
-                  })}
-                  )
-                </span>
-              </div>
+              {automation.nextRun ? (
+                <div className="flex items-center gap-1.5">
+                  <Clock className="size-3 text-muted-foreground" />
+                  <span>
+                    {format(
+                      new Date(automation.nextRun),
+                      "dd/MM/yyyy HH:mm",
+                      { locale: he },
+                    )}
+                  </span>
+                  <span className="text-muted-foreground">
+                    (
+                    {formatDistanceToNow(new Date(automation.nextRun), {
+                      addSuffix: true,
+                      locale: he,
+                    })}
+                    )
+                  </span>
+                </div>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
             </DetailRow>
           </div>
         </CardContent>

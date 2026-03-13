@@ -1,24 +1,62 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { ChatMessageList } from "@/components/chat/message-list";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatContextSidebar } from "@/components/chat/context-sidebar";
-import { mockMessages, mockContext } from "@/lib/api/mock/chat";
-import type { Message } from "@/lib/types";
-
-const MOCK_RESPONSES = [
-  "קיבלתי! אני מטפל בזה עכשיו.",
-  "בדקתי ומצאתי כמה אפשרויות. רוצה שאפרט?",
-  "מצוין, ביצעתי את השינויים. הכל מעודכן.",
-  "אני מבין. תן לי רגע לבדוק את הנתונים.",
-  "הנה מה שמצאתי - נראה שהכל תקין. צריך עוד משהו?",
-];
+import { ChatSkeleton } from "@/components/shared/loading-skeleton";
+import { chatApi, createChatWebSocket } from "@/lib/api/services";
+import type { Message, ChatContext } from "@/lib/types";
 
 export default function ChatPage() {
-  const [messages, setMessages] = useState<Message[]>(mockMessages);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [context, setContext] = useState<ChatContext | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const wsRef = useRef<{ close: () => void } | null>(null);
 
-  const handleSend = useCallback((content: string) => {
+  useEffect(() => {
+    async function load() {
+      try {
+        const [msgRes, ctx] = await Promise.all([
+          chatApi.getMessages(),
+          chatApi.getContext(),
+        ]);
+        setMessages(msgRes.messages);
+        setContext(ctx);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load messages",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem("jwt_token");
+    if (!token) return;
+
+    wsRef.current = createChatWebSocket(
+      token,
+      (msg) => {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === msg.id)) return prev;
+          return [...prev, msg];
+        });
+      },
+      () => {
+        /* reconnects automatically */
+      },
+    );
+
+    return () => wsRef.current?.close();
+  }, []);
+
+  const handleSend = useCallback(async (content: string) => {
     const userMessage: Message = {
       id: `msg-${Date.now()}`,
       role: "user",
@@ -26,39 +64,55 @@ export default function ChatPage() {
       timestamp: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, userMessage]);
+    setSending(true);
 
-    setTimeout(() => {
-      const assistantMessage: Message = {
-        id: `msg-${Date.now()}-assistant`,
-        role: "assistant",
-        content:
-          MOCK_RESPONSES[Math.floor(Math.random() * MOCK_RESPONSES.length)],
-        timestamp: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
-    }, 1000);
+    try {
+      const assistantMessage = await chatApi.send(content);
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === assistantMessage.id)) return prev;
+        return [...prev, assistantMessage];
+      });
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to send message",
+      );
+    } finally {
+      setSending(false);
+    }
   }, []);
 
   const handleQuickAction = useCallback(
     (action: string) => {
       handleSend(action);
     },
-    [handleSend]
+    [handleSend],
   );
+
+  if (loading) {
+    return (
+      <div className="-m-6 flex h-[calc(100vh-3.5rem)]">
+        <div className="flex flex-1 flex-col min-w-0 p-6">
+          <ChatSkeleton />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="-m-6 flex h-[calc(100vh-3.5rem)]">
       <div className="flex flex-1 flex-col min-w-0">
         <ChatMessageList messages={messages} />
-        <ChatInput onSend={handleSend} />
+        <ChatInput onSend={handleSend} disabled={sending} />
       </div>
 
-      <div className="hidden lg:block">
-        <ChatContextSidebar
-          context={mockContext}
-          onQuickAction={handleQuickAction}
-        />
-      </div>
+      {context && (
+        <div className="hidden lg:block">
+          <ChatContextSidebar
+            context={context}
+            onQuickAction={handleQuickAction}
+          />
+        </div>
+      )}
     </div>
   );
 }

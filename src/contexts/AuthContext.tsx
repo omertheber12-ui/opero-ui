@@ -8,34 +8,19 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-
-export interface User {
-  id: string;
-  phone: string;
-  name: string;
-  createdAt: string;
-}
+import type { User } from "@/lib/types";
+import { authApi } from "@/lib/api/services";
 
 interface AuthContextValue {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  requestOtp: (phone: string) => Promise<void>;
-  verifyOtp: (phone: string, code: string) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<void>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-
-const MOCK_USER: User = {
-  id: "user_123",
-  phone: "+972507667233",
-  name: "עומר",
-  createdAt: "2026-03-01",
-};
-
-const MOCK_TOKEN = "mock_jwt_token_opero_2026";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -43,48 +28,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem("auth_token");
-    const storedUser = localStorage.getItem("user");
-
-    if (storedToken && storedUser) {
-      try {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-      } catch {
-        localStorage.removeItem("auth_token");
-        localStorage.removeItem("user");
-      }
+    const storedToken = localStorage.getItem("jwt_token");
+    if (!storedToken) {
+      setIsLoading(false);
+      return;
     }
 
-    setIsLoading(false);
+    setToken(storedToken);
+
+    authApi
+      .me()
+      .then((u) => setUser(u))
+      .catch(() => {
+        localStorage.removeItem("jwt_token");
+        setToken(null);
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
-  const requestOtp = useCallback(async (_phone: string) => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+  const login = useCallback(async (email: string, password: string) => {
+    const res = await authApi.login(email, password);
+    localStorage.setItem("jwt_token", res.token);
+    setToken(res.token);
+    setUser(res.user);
   }, []);
-
-  const verifyOtp = useCallback(
-    async (_phone: string, code: string): Promise<boolean> => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      if (code === "1234") {
-        setToken(MOCK_TOKEN);
-        setUser(MOCK_USER);
-        localStorage.setItem("auth_token", MOCK_TOKEN);
-        localStorage.setItem("user", JSON.stringify(MOCK_USER));
-        return true;
-      }
-
-      return false;
-    },
-    []
-  );
 
   const logout = useCallback(() => {
     setToken(null);
     setUser(null);
-    localStorage.removeItem("auth_token");
-    localStorage.removeItem("user");
+    localStorage.removeItem("jwt_token");
   }, []);
 
   return (
@@ -92,10 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         token,
-        isAuthenticated: !!token,
+        isAuthenticated: !!token && !!user,
         isLoading,
-        requestOtp,
-        verifyOtp,
+        login,
         logout,
       }}
     >

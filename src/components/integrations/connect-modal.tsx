@@ -45,8 +45,8 @@ interface ConnectModalProps {
   integration: Integration | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConnect: (id: string) => void;
-  onDisconnect: (id: string) => void;
+  onConnect: (platform: string) => Promise<void> | void;
+  onDisconnect: (platform: string) => Promise<void> | void;
 }
 
 export function ConnectModal({
@@ -60,22 +60,24 @@ export function ConnectModal({
 
   if (!integration) return null;
 
-  const handleConnect = () => {
+  const handleConnect = async () => {
     setLoading(true);
-    setTimeout(() => {
-      onConnect(integration.id);
-      setLoading(false);
+    try {
+      await onConnect(integration.platform);
       onOpenChange(false);
-    }, 1000);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDisconnect = () => {
+  const handleDisconnect = async () => {
     setLoading(true);
-    setTimeout(() => {
-      onDisconnect(integration.id);
-      setLoading(false);
+    try {
+      await onDisconnect(integration.platform);
       onOpenChange(false);
-    }, 800);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

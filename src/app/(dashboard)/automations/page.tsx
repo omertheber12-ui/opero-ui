@@ -1,18 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AutomationCard } from "@/components/automations/automation-card";
-import { mockAutomations } from "@/lib/api/mock/automations";
+import { CardSkeleton } from "@/components/shared/loading-skeleton";
+import { automationsApi } from "@/lib/api/services";
 import type { Automation } from "@/lib/types";
 
 export default function AutomationsPage() {
-  const [automations, setAutomations] =
-    useState<Automation[]>(mockAutomations);
+  const [automations, setAutomations] = useState<Automation[]>([]);
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const data = await automationsApi.list();
+        setAutomations(data);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load automations",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
 
   const filtered = automations.filter(
     (a) =>
@@ -21,14 +39,24 @@ export default function AutomationsPage() {
       a.frequency.includes(search),
   );
 
-  function handleToggle(id: string, enabled: boolean) {
-    setAutomations((prev) =>
-      prev.map((a) =>
+  async function handleToggle(id: string, enabled: boolean) {
+    const prev = automations;
+    setAutomations((list) =>
+      list.map((a) =>
         a.id === id
           ? { ...a, enabled, status: enabled ? "active" : "paused" }
           : a,
       ),
     );
+
+    try {
+      await automationsApi.update(id, { enabled });
+    } catch (err) {
+      setAutomations(prev);
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update automation",
+      );
+    }
   }
 
   return (
@@ -56,7 +84,13 @@ export default function AutomationsPage() {
         />
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <CardSkeleton key={i} />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
           <Search className="size-10 opacity-40" />
           <p className="text-sm">לא נמצאו אוטומציות</p>

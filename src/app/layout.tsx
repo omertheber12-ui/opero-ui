@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Heebo, Inter } from "next/font/google";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 const heebo = Heebo({
@@ -30,6 +31,7 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <TooltipProvider>
             {children}
+            <Toaster position="top-center" richColors dir="rtl" />
           </TooltipProvider>
         </ThemeProvider>
       </body>

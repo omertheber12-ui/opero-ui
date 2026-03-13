@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useDropzone } from "react-dropzone";
+import { toast } from "sonner";
 import {
   Search,
   Upload,
@@ -12,16 +13,16 @@ import {
   Table,
   File,
   Trash2,
-  X,
   FolderOpen,
 } from "lucide-react";
 import { format } from "date-fns";
 import { he } from "date-fns/locale";
 import type { FileItem } from "@/lib/types";
-import { mockFiles } from "@/lib/api/mock/files";
+import { filesApi } from "@/lib/api/services";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { CardSkeleton } from "@/components/shared/loading-skeleton";
 import {
   Sheet,
   SheetContent,
@@ -55,39 +56,80 @@ function FileIcon({ type }: { type: FileItem["type"] }) {
 }
 
 export default function FilesPage() {
-  const [files, setFiles] = useState<FileItem[]>(mockFiles);
+  const [files, setFiles] = useState<FileItem[]>([]);
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+
+  const loadFiles = useCallback(async () => {
+    try {
+      const data = await filesApi.list();
+      setFiles(data);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to load files",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadFiles();
+  }, [loadFiles]);
 
   const filtered = useMemo(() => {
     if (!search) return files;
     return files.filter((f) =>
-      f.name.toLowerCase().includes(search.toLowerCase())
+      f.name.toLowerCase().includes(search.toLowerCase()),
     );
   }, [files, search]);
 
-  const onDrop = useCallback((accepted: File[]) => {
-    const newFiles: FileItem[] = accepted.map((file) => ({
-      id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name: file.name,
-      type: getFileType(file.name),
-      size: file.size,
-      folder: "העלאות",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }));
-    setFiles((prev) => [...newFiles, ...prev]);
-  }, []);
+  const onDrop = useCallback(
+    async (accepted: File[]) => {
+      setUploading(true);
+      try {
+        for (const file of accepted) {
+          await filesApi.upload(file);
+        }
+        toast.success(
+          accepted.length === 1
+            ? "הקובץ הועלה בהצלחה"
+            : `${accepted.length} קבצים הועלו בהצלחה`,
+        );
+        await loadFiles();
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to upload file",
+        );
+      } finally {
+        setUploading(false);
+      }
+    },
+    [loadFiles],
+  );
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     noClick: true,
   });
 
-  function handleDelete(id: string) {
-    setFiles((prev) => prev.filter((f) => f.id !== id));
+  async function handleDelete(id: string) {
+    const prev = files;
+    setFiles((f) => f.filter((item) => item.id !== id));
     if (selectedFile?.id === id) setSelectedFile(null);
+
+    try {
+      await filesApi.delete(id);
+      toast.success("הקובץ נמחק");
+    } catch (err) {
+      setFiles(prev);
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete file",
+      );
+    }
   }
 
   return (
@@ -99,9 +141,9 @@ export default function FilesPage() {
             נהל את כל הקבצים והמסמכים שלך
           </p>
         </div>
-        <Button onClick={open} className="gap-2">
+        <Button onClick={open} disabled={uploading} className="gap-2">
           <Upload className="size-4" />
-          העלה קובץ
+          {uploading ? "מעלה..." : "העלה קובץ"}
         </Button>
       </div>
 
@@ -147,10 +189,17 @@ export default function FilesPage() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <p className="py-12 text-center text-muted-foreground">
-          לא נמצאו קבצים
-        </p>
+      {loading ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <CardSkeleton key={i} />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-12 text-muted-foreground">
+          <FolderOpen className="size-10 opacity-40" />
+          <p className="text-sm">לא נמצאו קבצים</p>
+        </div>
       ) : view === "grid" ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((file) => (
@@ -227,7 +276,10 @@ export default function FilesPage() {
         </div>
       )}
 
-      <Sheet open={!!selectedFile} onOpenChange={(open) => !open && setSelectedFile(null)}>
+      <Sheet
+        open={!!selectedFile}
+        onOpenChange={(open) => !open && setSelectedFile(null)}
+      >
         <SheetContent side="left" className="w-full sm:max-w-md">
           {selectedFile && (
             <>
@@ -302,16 +354,4 @@ export default function FilesPage() {
       </Sheet>
     </div>
   );
-}
-
-function getFileType(
-  name: string
-): FileItem["type"] {
-  const ext = name.split(".").pop()?.toLowerCase();
-  if (ext === "pdf") return "pdf";
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext ?? ""))
-    return "image";
-  if (["doc", "docx", "txt", "md"].includes(ext ?? "")) return "document";
-  if (["xls", "xlsx", "csv"].includes(ext ?? "")) return "spreadsheet";
-  return "other";
 }

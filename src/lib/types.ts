@@ -3,7 +3,9 @@ export interface User {
   name: string;
   email: string;
   avatar?: string;
-  role: "admin" | "user";
+  role?: "admin" | "user";
+  phone?: string;
+  agentId?: string;
   createdAt: string;
 }
 
@@ -50,6 +52,7 @@ export interface Integration {
   category: "communication" | "productivity" | "crm" | "storage" | "development";
   connected: boolean;
   permissions: string[];
+  connectedAt?: string;
 }
 
 export interface MemoryFact {

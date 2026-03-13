@@ -7,13 +7,14 @@ import { cn } from "@/lib/utils";
 
 interface ChatInputProps {
   onSend: (message: string) => void;
+  disabled?: boolean;
 }
 
 const MAX_ROWS = 4;
 const LINE_HEIGHT = 24;
 const PADDING_Y = 20;
 
-export function ChatInput({ onSend }: ChatInputProps) {
+export function ChatInput({ onSend, disabled }: ChatInputProps) {
   const [value, setValue] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -106,7 +107,7 @@ export function ChatInput({ onSend }: ChatInputProps) {
 
         <Button
           size="icon"
-          disabled={!value.trim()}
+          disabled={!value.trim() || disabled}
           onClick={handleSend}
           className="shrink-0 bg-brand text-white hover:bg-brand-hover disabled:opacity-40"
           aria-label="שלח הודעה"
